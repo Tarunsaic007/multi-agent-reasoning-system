@@ -39,23 +39,3 @@ def handle_uploaded_file(file_path):
 
     return combined_content
 
-
-    '''   
-    # Extract and describe images
-    image_paths = extract_images_from_pdf(file_path)
-    image_descriptions = []
-
-    if image_paths:
-        print(f" Found {len(image_paths)} image(s). Describing them...")
-        for image_path in image_paths:
-            desc = describe_image_with_llava(image_path)
-            image_descriptions.append((image_path, desc))
-            print(f"\n Description for {image_path}:\n{desc}\n")
-    else:
-        print(" No images found in the document.")
-
-    # Combine text + image info
-    combined_info = uploaded_file_text
-    for path, desc in image_descriptions:
-        combined_info += f"\n\n[Image from {path}]:\n{desc}"
-    '''   

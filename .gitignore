@@ -4,3 +4,5 @@ __pycache__/
 *.py[cod]
 extracted_images/
 memory*.json
+.env
+.pytest_cache/

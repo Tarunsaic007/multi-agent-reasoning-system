@@ -10,7 +10,9 @@ def read_pdf(file_path):
     reader = PdfReader(file_path)
     text = ""
     for page in reader.pages:
-        text += page.extract_text()
+        # extract_text() returns None for pages with no extractable text
+        # (e.g. scanned/image-only pages); treat those as empty.
+        text += page.extract_text() or ""
     return text
 
 def read_docx(file_path):
