@@ -5,6 +5,10 @@ PyMuPDF>=1.23.0
 Pillow>=10.0.0
 scikit-learn>=1.3.0
 sentence-transformers>=2.2.0
+# numpy: pyautogen 0.2.x declares numpy<2, while recent scikit-learn/scipy
+# need numpy>=2. The app and test suite are verified working on numpy 2.x
+# (2.5.5) despite pip's resolver warning about pyautogen's pin, so numpy
+# is deliberately not capped below 2 here.
 numpy>=1.24.0
 
-# Optional web-search/classifier extras: see requirements-optional.txt
+# Optional extras (web search, Streamlit UI): see requirements-optional.txt

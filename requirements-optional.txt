@@ -1,6 +1,9 @@
-# Optional: web-search pipeline (Classifier/SearchDecider agents + scraping).
-# The core app runs without these; web search is skipped gracefully.
+# Optional: web-search pipeline (Classifier/SearchDecider agents + scraping)
+# and the Streamlit web UI (app.py).
+# The core CLI (main.py) runs without these; web search is skipped
+# gracefully and the CLI never imports streamlit.
 ollama>=0.2.0
 googlesearch-python>=1.2.0
 trafilatura>=1.8.0
 beautifulsoup4>=4.12.0
+streamlit>=1.30.0

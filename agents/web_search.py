@@ -72,25 +72,30 @@ def scrape_webpage(url):
         return None
 
 
-def perform_web_search(user_prompt, chat_fn=None):
+def perform_web_search(user_prompt, chat_fn=None, status_fn=None):
     """Run the search pipeline; return relevant page text or None.
 
     Skips (returns None) when the SearchDecider says no search is needed,
     when optional dependencies are missing, or when no scraped result
     passes the ContentAnalyzer relevance check within 3 attempts.
+
+    ``status_fn`` receives human-readable progress lines (search query,
+    scraping, relevance result); it defaults to ``print`` for the CLI
+    and the Streamlit UI passes its own status display.
     """
+    status = status_fn or print
     if not web_search_available():
-        print(_INSTALL_HINT)
+        status(_INSTALL_HINT)
         return None
     if not decide_search(user_prompt, chat_fn=chat_fn):
         return None
 
     query = generate_query(user_prompt, chat_fn=chat_fn)
-    print(f"🔍 Generated search query: {query}")
+    status(f"🔍 Generated search query: {query}")
 
     results = google_search(query)
     if not results:
-        print("❌ No search results found")
+        status("❌ No search results found")
         return None
 
     for _ in range(min(3, len(results))):
@@ -98,16 +103,16 @@ def perform_web_search(user_prompt, chat_fn=None):
         if not (0 <= best_idx < len(results)):
             continue
         url = results[best_idx].url
-        print(f"🌐 Scraping: {url}")
+        status(f"🌐 Scraping: {url}")
         content = scrape_webpage(url)
         if content:
             if check_content_relevance(content, query, user_prompt, chat_fn=chat_fn):
-                print("✅ Found relevant content")
+                status("✅ Found relevant content")
                 return content
-            print("⚠️ Content not relevant, trying next result")
+            status("⚠️ Content not relevant, trying next result")
         else:
-            print("⚠️ Failed to scrape content, trying next result")
+            status("⚠️ Failed to scrape content, trying next result")
         results.pop(best_idx)
 
-    print("❌ No relevant content found in search results")
+    status("❌ No relevant content found in search results")
     return None

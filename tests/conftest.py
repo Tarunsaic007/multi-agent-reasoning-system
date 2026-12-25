@@ -14,6 +14,23 @@ class FakeConversableAgent:
         self.system_message = system_message
         self.kwargs = kwargs
 
+    def update_system_message(self, system_message):
+        self.system_message = system_message
+
+
+class FakeGroupChat:
+    def __init__(self, agents=None, messages=None, **kwargs):
+        self.agents = agents or []
+        self.messages = messages or []
+        self.kwargs = kwargs
+
+
+class FakeGroupChatManager:
+    def __init__(self, groupchat=None, llm_config=None, **kwargs):
+        self.groupchat = groupchat
+        self.llm_config = llm_config
+        self.kwargs = kwargs
+
 
 def _stub(name, **attrs):
     if name not in sys.modules:
@@ -27,8 +44,8 @@ def _stub(name, **attrs):
 _stub(
     "autogen",
     ConversableAgent=FakeConversableAgent,
-    GroupChat=object,
-    GroupChatManager=object,
+    GroupChat=FakeGroupChat,
+    GroupChatManager=FakeGroupChatManager,
 )
 # sentence-transformers: import must not download/load a model in tests.
 _stub(
@@ -36,5 +53,7 @@ _stub(
     SentenceTransformer=object,
     util=types.SimpleNamespace(cos_sim=lambda a, b: None),
 )
-_stub("fitz")  # PyMuPDF, only used for PDF image extraction
+_stub("fitz")  # PyMuPDF legacy name, only used for PDF image extraction
+_stub("pymupdf")  # PyMuPDF modern import name
+_stub("streamlit")  # app.py must import without a running Streamlit server
 _stub("PIL", Image=object)

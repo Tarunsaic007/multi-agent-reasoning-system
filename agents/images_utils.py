@@ -1,4 +1,7 @@
-import fitz  # PyMuPDF
+try:
+    import pymupdf as fitz  # PyMuPDF (modern import name)
+except ImportError:  # older PyMuPDF versions
+    import fitz
 import os
 import subprocess
 import zipfile
