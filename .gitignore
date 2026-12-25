@@ -1,0 +1,6 @@
+.venv/
+autogen-env/
+__pycache__/
+*.py[cod]
+extracted_images/
+memory*.json
