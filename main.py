@@ -5,12 +5,14 @@ import json, os
 from datetime import datetime
 from autogen import ConversableAgent, GroupChat, GroupChatManager
 from agents.config import llm_config
+from agents.classifier import classify_task, create_classifier
 from agents.planner import create_planner
 from agents.reasoner import create_reasoner
 from agents.critic import create_critic
 from agents.file_handler import handle_uploaded_file
 from agents.rag_utils import retrieve_relevant_chunks
 from agents.rag_utils import is_context_relevant
+from agents.web_search import perform_web_search, web_search_available
 
 
 # Store last uploaded context (text + image descriptions)
@@ -20,7 +22,7 @@ uploaded_context = {}
 def convert_chat_messages(messages):
     formatted = []
     for msg in messages:
-        role = "assistant" if msg["name"] in ["Planner", "Reasoner", "Critic"] else "user"
+        role = "assistant" if msg["name"] in ["Classifier", "Planner", "Reasoner", "Critic"] else "user"
         formatted.append({
             "role": role,
             "name": msg["name"],
@@ -34,6 +36,35 @@ def extract_summary(messages):
         if msg["name"] in ["Critic"]:
             return msg["content"]
     return messages[-1]["content"] if messages else ""
+
+
+def classify(user_input):
+    """Classifier step before planning. Returns 'factual'/'procedural',
+    or None (with a message) when Ollama is unavailable — the group chat
+    still runs either way."""
+    try:
+        task_type = classify_task(user_input)
+    except Exception as e:
+        print(f"⚠️ Classifier unavailable ({e}); continuing without it.")
+        return None
+    print(f"🔎 Task classified as: {task_type}")
+    return task_type
+
+
+def web_context(user_input):
+    """Optional web-search context. Only fetched when the SearchDecider
+    agent says fresh data is needed and the optional dependencies are
+    installed; returns '' and explains when skipped."""
+    if not web_search_available():
+        print("🌐 Web search skipped (optional dependencies not installed; "
+              "see requirements-optional.txt).")
+        return ""
+    try:
+        result = perform_web_search(user_input)
+    except Exception as e:
+        print(f"⚠️ Web search unavailable ({e}); continuing without it.")
+        return ""
+    return result[:3000] if result else ""
 
 
 def main():
@@ -58,6 +89,7 @@ def main():
             human_input_mode="NEVER"
         )
 
+        classifier = create_classifier(llm_config)
         planner = create_planner(llm_config)
         reasoner = create_reasoner(llm_config)
         critic = create_critic(llm_config)
@@ -105,11 +137,13 @@ def main():
                         break
 
                     group_chat.messages.clear()
+                    task_type = classify(user_input)
                     result = user_proxy.initiate_chat(manager, message=user_input)
-            
+
                     conversation_memory.append({
                         "timestamp": datetime.now().isoformat(),
                         "user_input": user_input,
+                        "task_type": task_type,
                         "summary": extract_summary(manager.groupchat.messages),
                         "chat": convert_chat_messages(manager.groupchat.messages)
                     })
@@ -121,6 +155,11 @@ def main():
             else:
                 print(f"\n Reasoning Bot is solving:\n'{user_input}'\n")
                 group_chat.messages.clear()
+
+                # Classifier first (factual vs procedural), then optional
+                # web search; both degrade gracefully without Ollama/deps.
+                task_type = classify(user_input)
+                search_context = web_context(user_input)
 
                 retrieved_context = ""
                 if "raw" in uploaded_context:
@@ -139,15 +178,21 @@ def main():
                         print("⚠️ Retrieved context NOT relevant. Falling back to LLM alone.")
 
                 # Reset base system message and inject new context
+                context_block = f"\n\nContext from uploaded file:\n{retrieved_context}"
+                if task_type:
+                    context_block += f"\n\nTask type (from Classifier): {task_type}"
+                if search_context:
+                    context_block += f"\n\nContext from web search:\n{search_context}"
                 for agent in [planner, reasoner, critic]:
                     base_msg = agent.system_message.split("\n\n")[0]
-                    agent.update_system_message(base_msg + f"\n\nContext from uploaded file:\n{retrieved_context}")
+                    agent.update_system_message(base_msg + context_block)
 
                 result = user_proxy.initiate_chat(manager, message=user_input)
 
                 conversation_memory.append({
                     "timestamp": datetime.now().isoformat(),
                     "user_input": user_input,
+                    "task_type": task_type,
                     "summary": extract_summary(manager.groupchat.messages),
                     "chat": convert_chat_messages(manager.groupchat.messages)
                 })

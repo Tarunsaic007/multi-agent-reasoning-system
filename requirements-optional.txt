@@ -1,0 +1,6 @@
+# Optional: web-search pipeline (Classifier/SearchDecider agents + scraping).
+# The core app runs without these; web search is skipped gracefully.
+ollama>=0.2.0
+googlesearch-python>=1.2.0
+trafilatura>=1.8.0
+beautifulsoup4>=4.12.0

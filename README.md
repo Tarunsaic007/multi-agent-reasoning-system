@@ -1,16 +1,24 @@
 # Multi-Agent Reasoning System
 
 A command-line multi-agent reasoning assistant built during my AI Research
-Internship at Kinectrics (May–Sep 2025). Three LLM agents — a **Planner**, a
-**Reasoner**, and a **Critic** — collaborate in an AutoGen group chat to break
-down a task, solve it, and critique the answer, optionally grounded in an
-uploaded document. Everything runs locally through [Ollama](https://ollama.com);
+Internship at Kinectrics (May–Sep 2025). A **Classifier** first labels each
+task factual or procedural; then a **Planner**, a **Reasoner**, and a
+**Critic** collaborate in an AutoGen group chat to break down the task,
+solve it, and critique the answer, optionally grounded in an uploaded
+document and in live web search. Everything runs locally through [Ollama](https://ollama.com);
 no cloud API keys are needed.
 
 ## What it does
 
-- You type a task; the Planner outlines steps, the Reasoner follows the plan,
-  and the Critic evaluates the result (round-robin group chat, max 6 rounds).
+- You type a task; the Classifier labels it **factual** or **procedural**,
+  the Planner outlines steps, the Reasoner follows the plan, and the Critic
+  evaluates the result (round-robin group chat, max 6 rounds).
+- Optional **web search**: a SearchDecider agent judges whether fresh data is
+  needed; if so, a QueryGenerator writes a Google query, a ResultAnalyzer
+  picks the best result, the page is scraped, and a ContentAnalyzer checks
+  it actually answers the question before it becomes context (up to 3
+  attempts). Needs the optional dependencies below; skipped gracefully
+  without them.
 - Type `upload` to load a **PDF, DOCX, TXT, or image** file. Text is
   extracted, embedded images are pulled out and described with the LLaVA
   vision model, and the combined content becomes context for your questions.
@@ -24,7 +32,11 @@ no cloud API keys are needed.
 
 ```mermaid
 flowchart TD
-    U[User task / upload] --> FH[File handler<br/>PDF · DOCX · TXT · image]
+    U[User task / upload] --> CL[Classifier<br/>factual vs procedural]
+    CL --> SD{SearchDecider<br/>fresh data needed?}
+    SD -- yes, optional deps --> WS[QueryGenerator → Google search<br/>→ ResultAnalyzer → scrape<br/>→ ContentAnalyzer check]
+    WS --> GC
+    U --> FH[File handler<br/>PDF · DOCX · TXT · image]
     FH --> TXT[Text extraction<br/>PyPDF2 · python-docx]
     FH --> IMG[Image extraction +<br/>LLaVA descriptions]
     TXT --> CTX[Uploaded context]
@@ -47,6 +59,8 @@ flowchart TD
 - **scikit-learn** TF-IDF + cosine similarity for chunk retrieval
 - **sentence-transformers** (`all-MiniLM-L6-v2`) for relevance checking
 - **PyPDF2**, **python-docx**, **PyMuPDF**, **Pillow** for document/image handling
+- Optional: **ollama** client, **googlesearch-python**, **trafilatura**,
+  **beautifulsoup4** for the web-search pipeline
 
 ## Setup
 
@@ -65,6 +79,15 @@ flowchart TD
    pip install -r requirements.txt
    ```
 
+3. (Optional) Enable the Classifier/search one-shot calls and web search:
+
+   ```bash
+   pip install -r requirements-optional.txt
+   ```
+
+   Without these, the app still runs: classification and web search are
+   skipped with a message, and the Planner/Reasoner/Critic chat proceeds.
+
 ## Usage
 
 ```bash
@@ -82,6 +105,11 @@ python main.py
 main.py                  CLI loop, group-chat wiring, session memory
 agents/
   config.py              Ollama/llama3 LLM configuration
+  classifier.py          Classifier agent (factual vs procedural)
+  search_agents.py       SearchDecider / QueryGenerator / ResultAnalyzer /
+                         ContentAnalyzer agents
+  web_search.py          Google search + scraping pipeline (optional deps)
+  ollama_chat.py         Lazy one-shot Ollama chat helper
   planner.py             Planner agent factory
   reasoner.py            Reasoner agent factory
   critic.py              Critic agent factory
@@ -94,15 +122,18 @@ tests/                   pytest suite (no Ollama/model download needed)
 
 ## Tests
 
-16 tests cover chunking, TF-IDF retrieval ordering and edge cases, text
+32 tests cover chunking, TF-IDF retrieval ordering and edge cases, text
 extraction (including PDF pages with no extractable text), agent factory
-prompts, and upload error handling. Heavy dependencies (AutoGen,
-sentence-transformers, PyMuPDF) are stubbed in `tests/conftest.py`, so the
-suite runs without Ollama or model downloads:
+prompts (including Classifier and the four search agents), classification
+parsing, search-pipeline decisions with injected fake chat replies,
+missing-optional-dependency degradation, and upload error handling. Heavy
+dependencies (AutoGen, sentence-transformers, PyMuPDF) are stubbed in
+`tests/conftest.py`, so the suite runs without Ollama, network access, or
+model downloads:
 
 ```bash
 pip install pytest scikit-learn PyPDF2 python-docx numpy
-python -m pytest tests/ -q   # 16 passed
+python -m pytest tests/ -q   # 32 passed
 ```
 
 ## Limitations
@@ -112,7 +143,10 @@ python -m pytest tests/ -q   # 16 passed
   quality and speed depend on the local model and hardware.
 - Retrieval is TF-IDF over a single uploaded document, not a persistent
   vector store.
-- The agent roster in this codebase is Planner, Reasoner, and Critic.
+- Web search depends on Google result scraping via `googlesearch-python`,
+  which can be rate-limited or blocked; failures degrade to no web context.
+- The Classifier and search agents make one-shot local-model calls, so
+  their decisions are only as reliable as the local `llama3` model.
 
 ## Context
 
